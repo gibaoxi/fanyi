@@ -2,8 +2,8 @@ const http = require("http");
 const https = require("https");
 const { URL, URLSearchParams } = require("url");
 
-const PORT = Number(process.env.SERVER_PORT || process.env.PORT || 3000);
-const PROXY_KEY = process.env.PROXY_KEY || "";
+const PORT = Number(process.env.PORT) || 3000;
+const ACCESS_TOKEN = process.env.ACCESS_TOKEN || "";
 const CACHE_TTL_MS = 1800 * 1000;
 
 const cache = new Map(); // key -> { exp, status, ctype, body }
@@ -35,7 +35,7 @@ function cacheSet(key, status, ctype, body, ttlMs = CACHE_TTL_MS) {
 function setCors(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Proxy-Key");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Access-Token");
 }
 
 function sendBytes(res, status, body, ctype = "application/json; charset=utf-8", extraHeaders = null) {
@@ -54,9 +54,9 @@ function sendBytes(res, status, body, ctype = "application/json; charset=utf-8",
 }
 
 function checkAuth(req, res, queryDict) {
-  if (!PROXY_KEY) return true;
-  const key = req.headers["x-proxy-key"] || queryDict.get("key") || "";
-  if (key !== PROXY_KEY) {
+  if (!ACCESS_TOKEN) return true;
+  const token = req.headers["x-access-token"] || queryDict.get("token") || "";
+  if (token !== ACCESS_TOKEN) {
     sendBytes(res, 403, "Forbidden", "text/plain; charset=utf-8");
     return false;
   }
@@ -126,8 +126,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === "GET") {
-      if (path === "/health") {
-        sendBytes(res, 200, JSON.stringify({ ok: true, port: PORT }));
+      if (path === "/" || path === "/health") {
+        sendBytes(res, 200, JSON.stringify({ ok: true, service: "edge-text-relay", port: PORT }));
         return;
       }
 
@@ -135,7 +135,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      const forwardParams = params.filter(([k]) => k !== "key");
+      const forwardParams = params.filter(([k]) => k !== "token");
       if (!forwardParams.some(([k]) => k === "client")) {
         forwardParams.push(["client", "gtx"]);
       }
@@ -195,7 +195,7 @@ const server = http.createServer(async (req, res) => {
         bodyBytes = Buffer.from("[]", "utf-8");
       }
 
-      const forwardParams = params.filter(([k]) => k !== "key");
+      const forwardParams = params.filter(([k]) => k !== "token");
       if (!forwardParams.some(([k]) => k === "from")) {
         forwardParams.unshift(["from", ""]);
       }
@@ -283,5 +283,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`Listening on 0.0.0.0:${PORT} (Google + MS keyless proxy)`);
+  console.log(`Listening on 0.0.0.0:${PORT}`);
 });
